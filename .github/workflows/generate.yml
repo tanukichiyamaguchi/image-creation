@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # push 競合時の git pull --rebase を確実に動かすため全履歴を取得
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5

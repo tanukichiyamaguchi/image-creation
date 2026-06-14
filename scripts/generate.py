@@ -163,6 +163,21 @@ def now_jst() -> datetime:
     return datetime.now()
 
 
+def unique_stamp(now: datetime) -> str:
+    """outputs/ 内で衝突しないタイムスタンプ文字列を返す。
+
+    秒単位（%Y%m%d_%H%M%S）なので同一秒に走った実行同士は衝突しうる。
+    既存ファイルがあれば -2, -3... を付けて上書きを防ぐ。
+    """
+    base = now.strftime("%Y%m%d_%H%M%S")
+    stamp = base
+    counter = 2
+    while OUTPUTS_DIR.exists() and any(OUTPUTS_DIR.glob(f"{stamp}.*")):
+        stamp = f"{base}-{counter}"
+        counter += 1
+    return stamp
+
+
 def detect_ext(data: bytes, fallback: str) -> str:
     """実際の画像バイト列から拡張子を判定する。判定不能なら fallback。
 
@@ -233,11 +248,15 @@ def main() -> None:
         )
         mode = "generate"
 
+    # 実際に API へ送る画像。generate モードでは画像を送らないので空にする
+    # （メタデータが「使った画像」を正しく反映するため）。
+    input_images = images if mode == "edit" else []
+
     client = OpenAI()
 
     print(f"model={IMAGE_MODEL} mode={mode} size={size} quality={quality} format={fmt}")
-    if images:
-        print("images: " + ", ".join(p.name for p in images))
+    if input_images:
+        print("images: " + ", ".join(p.name for p in input_images))
     print(f"prompt: {prompt}")
 
     params: dict[str, Any] = dict(
@@ -251,7 +270,7 @@ def main() -> None:
 
     try:
         if mode == "edit":
-            handles = [open(p, "rb") for p in images]
+            handles = [open(p, "rb") for p in input_images]
             try:
                 result = client.images.edit(image=handles, **params)
             finally:
@@ -268,7 +287,7 @@ def main() -> None:
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     now = now_jst()
-    stamp = now.strftime("%Y%m%d_%H%M%S")
+    stamp = unique_stamp(now)
     fallback_ext = EXT_BY_FORMAT.get(fmt, "png")
 
     saved: list[Path] = []
@@ -288,7 +307,7 @@ def main() -> None:
         "size": size,
         "quality": quality,
         "format": fmt,
-        "input_images": [p.name for p in images],
+        "input_images": [p.name for p in input_images],
         "output_images": [p.name for p in saved],
         "created_at": now.isoformat(),
     }
