@@ -1,0 +1,3 @@
+openai>=2.41,<3
+# JST タイムスタンプ用。OSにtzデータが無い環境でも ZoneInfo を確実に使うため。
+tzdata

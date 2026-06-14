@@ -1,0 +1,8 @@
+{
+  "prompt": "この画像の背景を白ホリゾントに変えて、清潔感のあるサロン広告風にして",
+  "images": ["source.png"],
+  "size": "1024x1024",
+  "quality": "high",
+  "format": "png",
+  "mode": "edit"
+}

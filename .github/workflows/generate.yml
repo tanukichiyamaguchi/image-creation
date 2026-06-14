@@ -1,0 +1,67 @@
+name: generate
+
+# inputs/ への push で自動実行。手動実行（プロンプト指定）も可能。
+on:
+  push:
+    paths:
+      - "inputs/**"
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "プロンプト（任意。指定すると inputs/job.json の prompt より優先）"
+        required: false
+        type: string
+
+# outputs/ にコミットするため書き込み権限を付与
+permissions:
+  contents: write
+
+# 同時実行を1つに制限（連続pushでも順番に処理）
+concurrency:
+  group: generate
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate image (gpt-image-2)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DISPATCH_PROMPT: ${{ github.event.inputs.prompt }}
+        run: python scripts/generate.py
+
+      - name: Commit outputs
+        run: |
+          if [ -n "$(git status --porcelain outputs)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add outputs
+            git commit -m "Add generated image [skip ci]"
+            # まず push。失敗したら rebase して再試行（最大5回）。
+            # outputs/ はタイムスタンプ名なので衝突せず rebase は安全。
+            for i in 1 2 3 4 5; do
+              if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                echo "pushed."
+                exit 0
+              fi
+              echo "push failed (attempt $i); rebasing on latest ${GITHUB_REF_NAME}..."
+              git pull --rebase origin "${GITHUB_REF_NAME}"
+            done
+            echo "ERROR: outputs の push に失敗しました。" >&2
+            exit 1
+          else
+            echo "No new outputs to commit."
+          fi
